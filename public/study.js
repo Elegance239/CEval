@@ -16,7 +16,7 @@ buttons.forEach(button => {
         choice = { output_status: "complete", mos: score };
         selection.textContent = `已選${score}分`;
         diagnostics.hidden = false;
-        console.log(getCompleteResponse())
+        sendCompletedResponse();
     })
     
 });
@@ -29,8 +29,10 @@ incomplete.addEventListener("click", () => {
     chosen.forEach(choice => {
         choice.checked = false;
     })
-    console.log(getCompleteResponse())
+    sendCompletedResponse();
 })
+
+diagnostics.addEventListener("change", sendCompletedResponse);
 
 function getCompleteResponse() {
     if (choice === null) return null;
@@ -41,8 +43,18 @@ function getCompleteResponse() {
     else return {...choice, pronunciation, prosody};
 }
 
-function sendCompletedResponse() {
+async function sendCompletedResponse() {
     response = getCompleteResponse();
     if (response === null) return;
-    console.log(response);
+    const reply = await fetch("/api/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(response)
+    });
+
+    if (reply.ok === false) return;
+    let retjson = await reply.json();
+    console.log(retjson);
+    // console.log(response);
+    // console.log(reply.status);
 }

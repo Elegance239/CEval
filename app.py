@@ -5,6 +5,8 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import sqlite3
+
 app = FastAPI()
 public = Path(__file__).resolve().parent / "public"
 
@@ -22,6 +24,7 @@ class IncompleteResponse(BaseModel):
 
 @app.post("/api/responses")
 def receive_response(response: CompleteResponse | IncompleteResponse):
+    response.model_dump()
     return response
 
 

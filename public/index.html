@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-HK">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>粵語語音聆聽測試</title>
+    <script src="./study.js" defer></script>
+</head>
+
+<body>
+    <main>
+        <h1>粵語語音聆聽測試</h1>
+        <p>請先聽完整段錄音。</p>
+
+        <audio id="clip" src="./audio/c01.wav" controls></audio>
+
+        <section id="rating" hidden>
+            <h2>整體嚟講，呢段錄音嘅質素點樣？</h2>
+            <button type="button" data-score="1">1 差</button>
+            <button type="button" data-score="2">2 較差</button>
+            <button type="button" data-score="3">3 普通</button>
+            <button type="button" data-score="4">4 好</button>
+            <button type="button" data-score="5">5 非常好</button>
+            <button type="button" id="incomplete">錄音唔完整</button>
+            <p id="selection" role="status"></p>
+            <div id="diagnostics" hidden>
+                <fieldset>
+                    <legend>有冇讀錯字/音？</legend>
+                    <label><input type="radio" name="pronunciation" value="yes"> 有</label>
+                    <label><input type="radio" name="pronunciation" value="no"> 冇</label>
+                    <label><input type="radio" name="pronunciation" value="unsure"> 唔肯定</label>
+                </fieldset>
+
+                <fieldset>
+                    <legend>節奏或者語調有冇唔自然？</legend>
+                    <label><input type="radio" name="prosody" value="yes"> 有</label>
+                    <label><input type="radio" name="prosody" value="no"> 冇</label>
+                    <label><input type="radio" name="prosody" value="unsure"> 唔肯定</label>
+                </fieldset>
+            </div>
+        </section>
+    </main>
+</body>
+
+</html>

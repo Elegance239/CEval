@@ -7,14 +7,33 @@ const selection = document.getElementById("selection");
 const diagnostics = document.getElementById("diagnostics");
 const nextbutton = document.getElementById("next-clip");
 const save_status = document.getElementById("save-status");
+const prosody_details = document.getElementById("prosody-details")
 let trialId = crypto.randomUUID();
-const clips = [
-    {id: "c01", model: "CosyVoice-Yue", tier: "Easy", sentenceID: "1_007", audiourl: "./audio/c01.wav"},
-    {id: "c02", model: "Ming-TTS", tier: "Easy", sentenceID: "6_017", audiourl: "./audio/6_017.wav"},
-];
+// const clips = [
+//     {id: "c01", model: "CosyVoice-Yue", tier: "Easy", sentenceID: "1_007", audiourl: "./audio/c01.wav"},
+//     {id: "c02", model: "Ming-TTS", tier: "Easy", sentenceID: "6_017", audiourl: "./audio/6_017.wav"},
+// ];
+let clips = [];
 let clipIndex = 0;
-let currentClip = clips[clipIndex];
-clip.src = currentClip.audiourl;
+let currentClip;
+// clip.src = currentClip.audiourl;
+
+async function loadClips() {
+    reply = await fetch("/api/clips")
+    if (!reply.ok) {
+        console.log(reply.status);
+        console.log("bruh");
+        return;
+    }
+    clips = await reply.json();
+    if (clips.length === 0) {
+        console.log("No more clips");
+        return;
+    }
+    currentClip = clips[clipIndex];
+    clip.src = currentClip.audioUrl;
+
+}
 
 clip.addEventListener("ended", () => {
     rating.hidden = false;
@@ -28,7 +47,7 @@ buttons.forEach(button => {
         diagnostics.hidden = false;
         sendCompletedResponse();
     })
-    
+
 });
 
 incomplete.addEventListener("click", () => {
@@ -38,12 +57,25 @@ incomplete.addEventListener("click", () => {
     sendCompletedResponse();
 })
 
-diagnostics.addEventListener("change", sendCompletedResponse);
+diagnostics.addEventListener("change", (event) => {
+    if (event.target.name === "prosody") {
+        if (event.target.value === "yes") prosody_details.hidden = false;
+        else {
+            prosody_details.hidden = true;
+            const checkedboxes = prosody_details.querySelectorAll("input:checked");
+            checkedboxes.forEach(box => {
+                box.checked = false;
+            })
+        }
+
+    }
+    sendCompletedResponse();
+});
 
 nextbutton.addEventListener("click", () => {
     clipIndex++;
     currentClip = clips[clipIndex];
-    clip.src = currentClip.audiourl;
+    clip.src = currentClip.audioUrl;
     trialId = crypto.randomUUID();
     choice = null;
     save_status.textContent = ""
@@ -61,12 +93,26 @@ function uncheckDiagnostics() {
 }
 
 function getCompleteResponse() {
+    // Basic Existence Checks
     if (choice === null) return null;
     if (choice.output_status === "incomplete") return choice;
     const pronunciation = diagnostics.querySelector(`input[name="pronunciation"]:checked`)?.value;
-    const prosody = diagnostics.querySelector(`input[name="prosody"]:checked`)?.value;    
+    const prosody = diagnostics.querySelector(`input[name="prosody"]:checked`)?.value;
+
+    // Detailed Error Type Checks
+    const prosodicErrors = [];
+    if (prosody === "yes") {
+        const checked = prosody_details.querySelectorAll('input[name="prosody_error"]:checked');
+        checked.forEach(box => {
+            prosodicErrors.push(box.value)
+        });
+
+        if (prosodicErrors.length === 0) return null;
+    }
+
     if ((pronunciation === undefined) || (prosody === undefined)) return null;
-    else return {...choice, pronunciation, prosody};
+    else return { ...choice, pronunciation, prosody, prosody_errors: prosodicErrors};
+
 }
 
 async function sendCompletedResponse() {
@@ -76,7 +122,7 @@ async function sendCompletedResponse() {
         save_status.textContent = "";
         return;
     }
-    const obj = {...response, trial_id: trialId, clip_id: currentClip.id};
+    const obj = { ...response, trial_id: trialId, clip_id: currentClip.id };
     const reply = await fetch("/api/responses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -98,3 +144,5 @@ async function sendCompletedResponse() {
     // console.log(response);
     // console.log(reply.status);
 }
+
+loadClips();

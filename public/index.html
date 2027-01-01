@@ -37,6 +37,14 @@
                     <label><input type="radio" name="prosody" value="yes"> 有</label>
                     <label><input type="radio" name="prosody" value="no"> 冇</label>
                     <label><input type="radio" name="prosody" value="unsure"> 唔肯定</label>
+                    
+                    <fieldset id="prosody-details" hidden>
+                        <legend>邊方面聽落唔自然？</legend>
+                        <label><input type="checkbox" name="prosody_error" value="pausing"> 停頓/斷句</label>
+                        <label><input type="checkbox" name="prosody_error" value="intonation"> 句子語調</label>
+                        <label><input type="checkbox" name="prosody_error" value="pace"> 語速/節奏</label>
+                        <label><input type="checkbox" name="prosody_error" value="other_unsure"> 其他/唔肯定</label>
+                    </fieldset>
                 </fieldset>
             </div>
             <p id="save-status" role="status"></p>

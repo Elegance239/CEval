@@ -11,12 +11,17 @@ import json
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
+import random
+
 app = FastAPI()
 public = Path(__file__).resolve().parent / "public"
 
 audio_root = Path("./Real")
 catalog_path = Path(__file__).with_name("clips.json")
-catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+transcripts_path = Path(__file__).with_name("transcripts.json")
+catalog = json.loads(catalog_path.read_text(encoding = "utf-8"))
+transcript = json.loads(transcripts_path.read_text(encoding = "utf-8"))
+
 
 clips_by_id = {}
 for entry in catalog:
@@ -29,6 +34,7 @@ class CompleteResponse(BaseModel):
     prosody: Literal["yes", "no", "unsure"]
     trial_id: str
     clip_id: str
+    prosody_errors: list[Literal["pausing", "intonation", "pace", "other_unsure"]]
 
 
 class IncompleteResponse(BaseModel):
@@ -40,15 +46,29 @@ class IncompleteResponse(BaseModel):
 @app.post("/api/responses")
 def receive_response(response: CompleteResponse | IncompleteResponse):
     data = response.model_dump()
+
+    prosody_errors_text = None
+    if data["output_status"] == "complete":
+        prosody = data["prosody"]
+        errors = data["prosody_errors"]
+        prosody_errors_text = json.dumps(data["prosody_errors"])
+
+        if prosody == "yes" and len(errors) == 0:
+            raise HTTPException(status_code = 422, detail = "Select at least one prosody error.")
+
+        if prosody != "yes" and len(errors) > 0:
+            raise HTTPException(status_code = 422, detail = "Prosody error types require a Yes answer.")
+
     sql = """
-        INSERT INTO ratings (trial_id, clip_id, output_status, mos, pronunciation, prosody)
-        VALUES (?,?, ?,?,?,?)
+        INSERT INTO ratings (trial_id, clip_id, output_status, mos, pronunciation, prosody, prosody_errors)
+        VALUES (?,?,?,?,?,?,?)
         ON CONFLICT(trial_id) DO UPDATE SET
             clip_id = excluded.clip_id,
             output_status = excluded.output_status,
             mos = excluded.mos,
             pronunciation = excluded.pronunciation,
-            prosody = excluded.prosody
+            prosody = excluded.prosody,
+            prosody_errors = excluded.prosody_errors
     """
     values = (
         data["trial_id"],
@@ -56,7 +76,8 @@ def receive_response(response: CompleteResponse | IncompleteResponse):
         data["output_status"],
         data.get("mos"),
         data.get("pronunciation"),
-        data.get("prosody")
+        data.get("prosody"),
+        prosody_errors_text
     )
 
     connection = sqlite3.connect(public.parent/"ratings.sqlite3")
@@ -74,4 +95,52 @@ def get_clip_audio(clip_id: str):
     new_path = audio_root / lookup["relativePath"]
     return FileResponse(new_path)
 
-app.mount("/", StaticFiles(directory=public, html=True))
+@app.get("/api/clips")
+def get_clips():
+    sql = """
+        SELECT clip_id, COUNT(*)
+        FROM ratings
+        WHERE clip_id IS NOT NULL
+        GROUP BY clip_id
+    """
+    connection = sqlite3.connect("ratings.sqlite3")
+    result = connection.execute(sql)
+    rows = result.fetchall()
+    connection.close()
+
+    grouped = dict(rows)
+
+    def rating_count(entry):
+        clip_id = entry["id"]
+        return grouped.get(clip_id, 0)
+    
+    ranked = sorted(catalog, key = rating_count)
+
+    clip_list = []
+    seen_models = set()
+    seen_groups = set()
+
+    for entry in ranked:
+        model = entry["model"]
+        prefix = entry["sentenceId"].split("_", 1)[0]
+        group_key = (entry["tier"], prefix)
+
+        if model in seen_models or group_key in seen_groups:
+            continue
+
+        clip_list.append(entry)
+        seen_models.add(model)
+        seen_groups.add(group_key)
+
+        if len(clip_list) == 3:
+            break
+
+    random.shuffle(clip_list)
+    
+    trunc = []
+    for clip in clip_list:
+        sentence = transcript[clip["tier"].lower()][clip["sentenceId"]]
+        trunc.append({"id": clip["id"], "audioUrl": clip["audioUrl"], "transcript": sentence})
+    return trunc
+
+app.mount("/", StaticFiles(directory = public, html = True))

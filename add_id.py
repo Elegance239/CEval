@@ -1,22 +1,22 @@
 import sqlite3
 
 sql1 = """
-    ALTER TABLE ratings ADD COLUMN trial_id TEXT
+    ALTER TABLE ratings ADD COLUMN clip_id TEXT
 """
 
-sql2 = """
-    CREATE UNIQUE INDEX IF NOT EXISTS ratings_trial_id_unique
-    ON ratings (trial_id)
-"""
+# sql2 = """
+#     CREATE UNIQUE INDEX IF NOT EXISTS ratings_trial_id_unique
+#     ON ratings (trial_id)
+# """
 
-sql3 = """
-    SELECT id, output_status, mos, pronunciation, prosody, trial_id
-    FROM ratings
-    ORDER BY id DESC
-"""
+# sql3 = """
+#     SELECT id, output_status, mos, pronunciation, prosody, trial_id
+#     FROM ratings
+#     ORDER BY id DESC
+# """
 
 connection = sqlite3.connect("ratings.sqlite3")
-# connection.execute(sql1)
-connection.execute(sql3)
+connection.execute(sql1)
+# connection.execute(sql3)
 connection.commit()
 connection.close()

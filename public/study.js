@@ -5,6 +5,8 @@ const buttons = document.querySelectorAll("[data-score]");
 const incomplete = document.getElementById("incomplete");
 const selection = document.getElementById("selection");
 const diagnostics = document.getElementById("diagnostics");
+const trialId = crypto.randomUUID();
+const clipID = "c01";
 
 clip.addEventListener("ended", () => {
     rating.hidden = false;
@@ -44,16 +46,27 @@ function getCompleteResponse() {
 }
 
 async function sendCompletedResponse() {
-    response = getCompleteResponse();
-    if (response === null) return;
+    const save_status = document.getElementById("save-status");
+    const response = getCompleteResponse();
+    if (response === null) {
+        save_status.textContent = "";
+        return;
+    }
+    const obj = {...response, trial_id: trialId, clip_id: clipID};
     const reply = await fetch("/api/responses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(response)
+        body: JSON.stringify(obj)
     });
 
-    if (reply.ok === false) return;
     let retjson = await reply.json();
+    if (!reply.ok) {
+        save_status.textContent = "未能儲存，請重試。"
+        console.log("Validation error:", retjson.detail);
+        return;
+    }
+    save_status.textContent = "已儲存。"
+
     console.log(retjson);
     // console.log(response);
     // console.log(reply.status);

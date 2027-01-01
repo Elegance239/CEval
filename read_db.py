@@ -1,0 +1,15 @@
+import sqlite3
+
+connection = sqlite3.connect("ratings.sqlite3")
+
+results = connection.execute("""
+    SELECT id, output_status, mos, pronunciation, prosody, trial_id
+    FROM ratings
+    ORDER BY id DESC
+""")
+
+rows = results.fetchall()
+connection.close()
+
+for row in rows:
+    print(row)

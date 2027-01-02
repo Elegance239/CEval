@@ -11,6 +11,10 @@ import json
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
+from fastapi import Request
+from fastapi import Response
+from uuid import uuid4
+
 import random
 
 app = FastAPI()
@@ -27,14 +31,19 @@ clips_by_id = {}
 for entry in catalog:
     clips_by_id[entry["id"]] = entry
 
+class PronunciationError(BaseModel):
+    position: int = Field(ge = 0)
+    types: list[Literal["tone", "initial_final", "other_unsure"]] = Field(min_length = 1)
+
 class CompleteResponse(BaseModel):
     output_status: Literal["complete"]
-    mos: int = Field(ge=1, le=5)
+    mos: int = Field(ge = 1, le = 5)
     pronunciation: Literal["yes", "no", "unsure"]
     prosody: Literal["yes", "no", "unsure"]
     trial_id: str
     clip_id: str
     prosody_errors: list[Literal["pausing", "intonation", "pace", "other_unsure"]]
+    pronunciation_errors: list[PronunciationError]
 
 
 class IncompleteResponse(BaseModel):
@@ -46,29 +55,53 @@ class IncompleteResponse(BaseModel):
 @app.post("/api/responses")
 def receive_response(response: CompleteResponse | IncompleteResponse):
     data = response.model_dump()
-
+    
     prosody_errors_text = None
+    pronunciation_errors_text = None
+
     if data["output_status"] == "complete":
         prosody = data["prosody"]
-        errors = data["prosody_errors"]
+        prosody_errors = data["prosody_errors"]
+        pronunciation = data["pronunciation"]
+        pronunciation_errors = data["pronunciation_errors"]
         prosody_errors_text = json.dumps(data["prosody_errors"])
+        pronunciation_errors_text = json.dumps(data["pronunciation_errors"])
 
-        if prosody == "yes" and len(errors) == 0:
+        if prosody == "yes" and len(prosody_errors) == 0:
             raise HTTPException(status_code = 422, detail = "Select at least one prosody error.")
 
-        if prosody != "yes" and len(errors) > 0:
+        if prosody != "yes" and len(prosody_errors) > 0:
             raise HTTPException(status_code = 422, detail = "Prosody error types require a Yes answer.")
 
+        if pronunciation == "yes" and len(pronunciation_errors) == 0:
+            raise HTTPException(status_code = 422, detail = "Select at least one character with a pronunciation error.")
+
+        if pronunciation != "yes" and len(pronunciation_errors) > 0:
+            raise HTTPException(status_code = 422, detail = "Pronunciation annotations require a Yes answer.")
+
+        if pronunciation_errors:
+            clip = clips_by_id.get(data["clip_id"])
+            if clip is None:
+                raise HTTPException(status_code = 404, detail="Clip not found.")
+            
+            sentence = transcript[clip["tier"].lower()][clip["sentenceId"]]
+            for annotation in pronunciation_errors:
+                if annotation["position"] >= len(sentence):
+                    raise HTTPException(status_code = 422, detail = "Pronunciation position is outside valid range.")
+
+        
+
     sql = """
-        INSERT INTO ratings (trial_id, clip_id, output_status, mos, pronunciation, prosody, prosody_errors)
-        VALUES (?,?,?,?,?,?,?)
+        INSERT INTO ratings (trial_id, clip_id, output_status, mos, pronunciation, prosody, prosody_errors, pronunciation_errors)
+        VALUES (?,?,?,?,?,?,?,?)
         ON CONFLICT(trial_id) DO UPDATE SET
             clip_id = excluded.clip_id,
             output_status = excluded.output_status,
             mos = excluded.mos,
             pronunciation = excluded.pronunciation,
             prosody = excluded.prosody,
-            prosody_errors = excluded.prosody_errors
+            prosody_errors = excluded.prosody_errors,
+            pronunciation_errors = excluded.pronunciation_errors
     """
     values = (
         data["trial_id"],
@@ -77,7 +110,9 @@ def receive_response(response: CompleteResponse | IncompleteResponse):
         data.get("mos"),
         data.get("pronunciation"),
         data.get("prosody"),
-        prosody_errors_text
+        prosody_errors_text,
+        pronunciation_errors_text
+
     )
 
     connection = sqlite3.connect(public.parent/"ratings.sqlite3")
@@ -95,8 +130,20 @@ def get_clip_audio(clip_id: str):
     new_path = audio_root / lookup["relativePath"]
     return FileResponse(new_path)
 
-@app.get("/api/clips")
-def get_clips():
+@app.post("/api/clips")
+def get_clips(request: Request, response: Response):
+    participant_id = request.cookies.get("participant_id")
+
+    if participant_id is None:
+        participant_id = uuid4().hex
+        response.set_cookie(
+            key = "participant_id",
+            value = participant_id,
+            httponly = True,
+            samesite = "lax",
+            max_age = 30 * 24 * 60 * 60,
+        )
+
     sql = """
         SELECT clip_id, COUNT(*)
         FROM ratings
@@ -136,6 +183,21 @@ def get_clips():
             break
 
     random.shuffle(clip_list)
+
+    # Handle leaving
+    clip_list = clip_list[:1]
+
+    sql2 = """
+        INSERT INTO assignments (participant_id, clip_id)
+        VALUES (?, ?)
+        ON CONFLICT(participant_id, clip_id) DO NOTHING
+    """
+    
+    connection = sqlite3.connect("ratings.sqlite3")
+    for selected_clip in clip_list:
+        connection.execute(sql2, (participant_id, selected_clip["id"]))
+    connection.commit()
+    connection.close()
     
     trunc = []
     for clip in clip_list:

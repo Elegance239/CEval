@@ -15,12 +15,24 @@ import sqlite3
 #     ORDER BY id DESC
 # """
 
-sql4 = """
-    ALTER TABLE ratings ADD COLUMN prosody_errors TEXT
-"""
+# sql4 = """
+#     ALTER TABLE ratings ADD COLUMN prosody_errors TEXT
+# """
 
+# sql5 = """
+#     ALTER TABLE ratings ADD COLUMN pronunciation_errors TEXT
+# """
+
+sql6 = """
+        CREATE TABLE IF NOT EXISTS assignments (
+            participant_id TEXT NOT NULL,
+            clip_id TEXT NOT NULL,
+            assigned_at INTEGER NOT NULL DEFAULT (unixepoch()),
+            PRIMARY KEY (participant_id, clip_id)
+        )
+"""
 connection = sqlite3.connect("ratings.sqlite3")
-connection.execute(sql4)
+connection.execute(sql6)
 # connection.execute(sql3)
 connection.commit()
 connection.close()

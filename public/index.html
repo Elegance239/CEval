@@ -27,6 +27,18 @@
             <div id="diagnostics" hidden>
                 <fieldset>
                     <legend>有冇讀錯字/音？</legend>
+                    <p id="transcript"></p>
+                    <div id="pronunciation-annotations"></div>
+
+                    <template id="pronunciation-template">
+                        <fieldset>
+                            <legend></legend>
+                            <label><input type="checkbox" value="tone"> 聲調錯誤</label>
+                            <label><input type="checkbox" value="initial_final"> 聲母/韻母錯誤</label>
+                            <label><input type="checkbox" value="other_unsure"> 其他/唔肯定</label>
+                        </fieldset>
+                    </template>
+
                     <label><input type="radio" name="pronunciation" value="yes"> 有</label>
                     <label><input type="radio" name="pronunciation" value="no"> 冇</label>
                     <label><input type="radio" name="pronunciation" value="unsure"> 唔肯定</label>
@@ -37,7 +49,7 @@
                     <label><input type="radio" name="prosody" value="yes"> 有</label>
                     <label><input type="radio" name="prosody" value="no"> 冇</label>
                     <label><input type="radio" name="prosody" value="unsure"> 唔肯定</label>
-                    
+
                     <fieldset id="prosody-details" hidden>
                         <legend>邊方面聽落唔自然？</legend>
                         <label><input type="checkbox" name="prosody_error" value="pausing"> 停頓/斷句</label>

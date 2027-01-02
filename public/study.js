@@ -8,6 +8,11 @@ const diagnostics = document.getElementById("diagnostics");
 const nextbutton = document.getElementById("next-clip");
 const save_status = document.getElementById("save-status");
 const prosody_details = document.getElementById("prosody-details")
+const transcript = document.getElementById("transcript")
+
+const pronunciation_template = document.getElementById("pronunciation-template")
+const pronunciation_annotations = document.getElementById("pronunciation-annotations")
+
 let trialId = crypto.randomUUID();
 // const clips = [
 //     {id: "c01", model: "CosyVoice-Yue", tier: "Easy", sentenceID: "1_007", audiourl: "./audio/c01.wav"},
@@ -18,8 +23,14 @@ let clipIndex = 0;
 let currentClip;
 // clip.src = currentClip.audiourl;
 
+
+function showClip() {
+    clip.src = currentClip.audioUrl;
+    transcript.textContent = currentClip.transcript;
+}
+
 async function loadClips() {
-    reply = await fetch("/api/clips")
+    reply = await fetch("/api/clips", {method: "POST"})
     if (!reply.ok) {
         console.log(reply.status);
         console.log("bruh");
@@ -30,8 +41,8 @@ async function loadClips() {
         console.log("No more clips");
         return;
     }
-    currentClip = clips[clipIndex];
-    clip.src = currentClip.audioUrl;
+    currentClip = clips[0];
+    showClip();
 
 }
 
@@ -69,23 +80,30 @@ diagnostics.addEventListener("change", (event) => {
         }
 
     }
+
+    if (event.target.name === "pronunciation") {
+        if (event.target.value === "yes") showSelectableTranscript();
+        else {
+            transcript.textContent = currentClip.transcript;
+            pronunciation_annotations.textContent = "";
+        }
+    }
     sendCompletedResponse();
 });
 
 nextbutton.addEventListener("click", () => {
-    clipIndex++;
-    currentClip = clips[clipIndex];
-    clip.src = currentClip.audioUrl;
     trialId = crypto.randomUUID();
     choice = null;
     save_status.textContent = ""
     rating.hidden = true;
     uncheckDiagnostics();
     nextbutton.disabled = true;
+    loadClips();
 })
 
 function uncheckDiagnostics() {
     diagnostics.hidden = true;
+    pronunciation_annotations.textContent = "";
     let chosen = diagnostics.querySelectorAll("input:checked");
     chosen.forEach(choice => {
         choice.checked = false;
@@ -99,7 +117,7 @@ function getCompleteResponse() {
     const pronunciation = diagnostics.querySelector(`input[name="pronunciation"]:checked`)?.value;
     const prosody = diagnostics.querySelector(`input[name="prosody"]:checked`)?.value;
 
-    // Detailed Error Type Checks
+    // Detailed Prosodic Error Type Checks
     const prosodicErrors = [];
     if (prosody === "yes") {
         const checked = prosody_details.querySelectorAll('input[name="prosody_error"]:checked');
@@ -110,8 +128,38 @@ function getCompleteResponse() {
         if (prosodicErrors.length === 0) return null;
     }
 
+    // Detailed Pronunciation Error Type Checks
+    const pronunciationErrors = [];
+
+    if (pronunciation === "yes") {
+        const selectedCharacters = pronunciation_annotations.querySelectorAll("[data-position]");
+        if (selectedCharacters.length === 0) return null;
+
+        let hasUnlabeledCharacter = false;
+
+        selectedCharacters.forEach(details => {
+            const types = [];
+
+            details.querySelectorAll("input:checked").forEach(box => {
+                types.push(box.value);
+            });
+
+            if (types.length === 0) {
+                hasUnlabeledCharacter = true;
+                return;
+            }
+
+            pronunciationErrors.push({
+                position: Number(details.dataset.position),
+                types
+            });
+        });
+
+        if (hasUnlabeledCharacter) return null;
+    }
+
     if ((pronunciation === undefined) || (prosody === undefined)) return null;
-    else return { ...choice, pronunciation, prosody, prosody_errors: prosodicErrors};
+    else return { ...choice, pronunciation, prosody, prosody_errors: prosodicErrors, pronunciation_errors: pronunciationErrors};
 
 }
 
@@ -138,11 +186,50 @@ async function sendCompletedResponse() {
     // Successful here
     save_status.textContent = "已儲存。"
 
-    if (clipIndex + 1 < clips.length) nextbutton.disabled = false;
+    nextbutton.disabled = false;
 
     console.log(retjson);
     // console.log(response);
     // console.log(reply.status);
+}
+
+function isCharacter(char) {
+    return (!/[\p{L}\p{N}]/u.test(char))
+}
+
+function showSelectableTranscript() {
+    const characters = Array.from(currentClip.transcript);
+    transcript.textContent = "";
+
+    for (let position = 0; position < characters.length; position++) {
+        const character = characters[position];
+
+        if (isCharacter(character)) {
+            transcript.append(character);
+            continue;
+        }
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = character;
+
+        button.addEventListener("click", () => {
+            const existingerrors = pronunciation_annotations.querySelector(`[data-position="${position}"]`)
+            if (existingerrors !== null) {
+                existingerrors.remove();
+                return;
+            }
+            else {
+                const details = pronunciation_template.content.firstElementChild.cloneNode(true);
+                details.dataset.position = position
+                const legend = details.querySelector("legend");
+                legend.textContent = `${character}`;
+                pronunciation_annotations.append(details);
+            }
+        });
+
+        transcript.append(button);
+    }
 }
 
 loadClips();
